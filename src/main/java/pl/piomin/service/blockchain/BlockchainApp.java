@@ -10,6 +10,7 @@ import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.methods.request.Transaction;
 import org.web3j.protocol.core.methods.response.EthCoinbase;
 import org.web3j.protocol.core.methods.response.EthGetTransactionCount;
+import org.web3j.protocol.core.methods.response.EthSendTransaction;
 import pl.piomin.service.blockchain.service.BlockchainService;
 
 import java.io.IOException;
@@ -43,11 +44,17 @@ public class BlockchainApp {
                 EthGetTransactionCount transactionCount = web3j.ethGetTransactionCount(tx.getFrom(), DefaultBlockParameterName.LATEST).send();
                 LOGGER.info("Tx count: {}", transactionCount.getTransactionCount().intValue());
 
-                if (transactionCount.getTransactionCount().intValue() % 10 == 0) {
+                // Skip the coinbase's own transactions, otherwise a mined bonus could trigger further bonuses
+                if (!tx.getFrom().equalsIgnoreCase(coinbase.getAddress())
+                        && transactionCount.getTransactionCount().intValue() % 10 == 0) {
 
-                    EthGetTransactionCount tc = web3j.ethGetTransactionCount(coinbase.getAddress(), DefaultBlockParameterName.LATEST).send();
-                    Transaction transaction = Transaction.createEtherTransaction(coinbase.getAddress(), tc.getTransactionCount(), tx.getValue(), BigInteger.valueOf(21_000), tx.getFrom(), tx.getValue());
-                    web3j.ethSendTransaction(transaction).send();
+                    EthGetTransactionCount tc = web3j.ethGetTransactionCount(coinbase.getAddress(), DefaultBlockParameterName.PENDING).send();
+                    BigInteger gasPrice = web3j.ethGasPrice().send().getGasPrice();
+                    Transaction transaction = Transaction.createEtherTransaction(coinbase.getAddress(), tc.getTransactionCount(), gasPrice, BigInteger.valueOf(21_000), tx.getFrom(), tx.getValue());
+                    EthSendTransaction response = web3j.ethSendTransaction(transaction).send();
+                    if (response.hasError()) {
+                        LOGGER.warn("Tx rejected: {}", response.getError().getMessage());
+                    }
 
                 }
 
