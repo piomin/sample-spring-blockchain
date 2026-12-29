@@ -41,12 +41,14 @@ public class BlockchainApp {
             try {
 
                 EthCoinbase coinbase = web3j.ethCoinbase().send();
-                EthGetTransactionCount transactionCount = web3j.ethGetTransactionCount(tx.getFrom(), DefaultBlockParameterName.LATEST).send();
-                LOGGER.info("Tx count: {}", transactionCount.getTransactionCount().intValue());
+                // The nonce is the transaction's own position among the sender's transactions, counted from 0.
+                // The account's current count is the same for all transactions received in one poll.
+                long senderTxNumber = tx.getNonce().longValue() + 1;
+                LOGGER.info("Sender's tx number: {}", senderTxNumber);
 
                 // Skip the coinbase's own transactions, otherwise a mined bonus could trigger further bonuses
                 if (!tx.getFrom().equalsIgnoreCase(coinbase.getAddress())
-                        && transactionCount.getTransactionCount().intValue() % 10 == 0) {
+                        && senderTxNumber % 10 == 0) {
 
                     EthGetTransactionCount tc = web3j.ethGetTransactionCount(coinbase.getAddress(), DefaultBlockParameterName.PENDING).send();
                     BigInteger gasPrice = web3j.ethGasPrice().send().getGasPrice();
