@@ -1,6 +1,9 @@
 spring:
   application:
     name: transaction-service
+  mvc:
+    problemdetails:
+      enabled: true
 server:
   port: ${PORT:8090}
 web3j:
