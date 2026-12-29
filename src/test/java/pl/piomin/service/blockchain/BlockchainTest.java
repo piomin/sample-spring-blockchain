@@ -17,9 +17,11 @@ import org.web3j.crypto.Credentials;
 import org.web3j.crypto.WalletUtils;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.admin.Admin;
+import org.web3j.protocol.core.DefaultBlockParameter;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 import org.web3j.protocol.core.Response;
 import org.web3j.protocol.core.methods.request.Transaction;
+import org.web3j.protocol.core.methods.response.EthBlock;
 import org.web3j.protocol.core.methods.response.TransactionReceipt;
 import org.web3j.utils.Convert;
 import pl.piomin.service.blockchain.model.BlockchainTransaction;
@@ -100,6 +102,39 @@ public class BlockchainTest {
         assertTrue(trx.isAccepted());
         assertMined(trx.getId());
         assertEquals(BigInteger.valueOf(100), balanceOf(to));
+    }
+
+    @Test
+    void shouldSendSingleBonusForTenQuickTransactions() throws Exception {
+        String from = createAccount("123456");
+        String to = createAccount("123457");
+        fundFromCoinbase(from, Convert.toWei("1", Convert.Unit.ETHER).toBigIntegerExact());
+        assertTrue(checked(admin.personalUnlockAccount(from, "123456").send()).accountUnlocked());
+
+        BlockchainTransaction request = new BlockchainTransaction(accounts().indexOf(from), accounts().indexOf(to), 100);
+        for (int i = 0; i < 10; i++) {
+            assertEquals(HttpStatus.OK, restTemplate.postForEntity("/transaction", request, BlockchainTransaction.class).getStatusCode());
+        }
+
+        // Web3j polls the node every 15 seconds, so the bonus may take a while; then make sure no more follow
+        await().atMost(Duration.ofSeconds(40)).until(() -> countCoinbaseTransfers(from, 100) > 0);
+        await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertEquals(1, countCoinbaseTransfers(from, 100)));
+    }
+
+    private long countCoinbaseTransfers(String to, int value) throws IOException {
+        String coinbase = checked(web3j.ethCoinbase().send()).getAddress();
+        long latest = checked(web3j.ethBlockNumber().send()).getBlockNumber().longValue();
+        long count = 0;
+        for (long i = 0; i <= latest; i++) {
+            EthBlock block = checked(web3j.ethGetBlockByNumber(DefaultBlockParameter.valueOf(BigInteger.valueOf(i)), true).send());
+            count += block.getBlock().getTransactions().stream()
+                    .map(result -> (EthBlock.TransactionObject) result.get())
+                    .filter(tx -> coinbase.equalsIgnoreCase(tx.getFrom()) && to.equalsIgnoreCase(tx.getTo())
+                            && tx.getValue().equals(BigInteger.valueOf(value)))
+                    .count();
+        }
+        return count;
     }
 
     private String createAccount(String password) throws IOException {

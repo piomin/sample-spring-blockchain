@@ -22,7 +22,7 @@ The project accompanies the article [Introduction to Blockchain with Java using 
 
 **Sending a transaction.** `POST /transaction` takes the indexes of two accounts in the node's `eth_accounts` list and an amount in wei. `BlockchainService` reads the sender's nonce and the current gas price from the node, then submits the transfer. The node signs it, so the sender's account must be unlocked there.
 
-**Listening for transactions.** On startup, `BlockchainApp` subscribes to new transactions and logs each one. If the sender's transaction count is divisible by 10 when the event is handled, the app sends the same amount back to the sender from the node's coinbase account as a bonus. Web3j polls the node for new blocks, so transactions sent in quick succession are handled together and all see the same count. A burst can therefore trigger several bonuses, or none.
+**Listening for transactions.** On startup, `BlockchainApp` subscribes to new transactions and logs each one. For every tenth transaction of a given sender, the app sends the same amount back to the sender from the node's coinbase account as a bonus. The position of a transaction comes from its nonce, so each tenth transaction gives one bonus even when many are sent in quick succession. Transactions sent by the coinbase account itself don't earn a bonus.
 
 ## Tech stack
 
